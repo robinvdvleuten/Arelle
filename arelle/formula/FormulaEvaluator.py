@@ -1150,7 +1150,7 @@ def produceOutputFact(xpCtx: XPathContext.XPathContext, formula: ModelFormula, r
         )
         modelConcept = None
     else:
-        modelConcept = xpCtx.modelXbrl.qnameConcepts[conceptQname]
+        modelConcept = xpCtx.modelXbrl.qnameConcepts.get(conceptQname)
         if modelConcept is None or (not modelConcept.isTuple if isTuple else not modelConcept.isItem):
             xpCtx.modelXbrl.error(
                 "xbrlfe:missingConceptRule",
