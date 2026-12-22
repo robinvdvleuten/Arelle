@@ -826,31 +826,43 @@ def implicitFilter(
                 return []  # matching a tuple with an existing uncovered dimension to items
             return facts  # no  aspect to implicitly match on
 
+    # An aspect is matchable if at least one preceding variable doesn't cover it (Implicit Filters 1.0 §2). If none of
+    # that variable's facts reports the aspect, uncoveredAspectFacts has no fact for it, but the aspect still has to match.
+    aspectFacts: dict[AspectKey, ModelFact] = {}
+    for aspect in aspects:
+        priorFact = uncoveredAspectFacts.get(aspect)
+        if priorFact is None:
+            priorFact = next(
+                (
+                    _vb.yieldedFact
+                    for _vb in xpCtx.varBindings.values()
+                    if _vb.isFactVar and not _vb.isFallback and not _vb.hasAspectValueCovered(aspect)
+                ),
+                None,
+            )
+        if priorFact is not None:
+            aspectFacts[aspect] = priorFact
+
     _facts: Facts
     if xpCtx.formulaOptions.traceVariableFilterWinnowing:  # trace shows by aspect by bound variable match
         _facts = facts
-        for aspect in aspects:
-            if uncoveredAspectFacts.get(aspect, "none") is not None:
-                _facts = [
-                    fact for fact in _facts
-                    if aspectMatches(xpCtx, uncoveredAspectFacts.get(aspect), fact, aspect)
-                ]
-                a = str(aspect) if isinstance(aspect, QName) else Aspect.label[aspect]
-                xpCtx.modelXbrl.info(
-                    "formula:trace",
-                    _("Fact Variable %(variable)s implicit filter %(aspect)s passes %(factCount)s facts"),
-                    modelObject=vb.var,
-                    variable=vb.qname,
-                    aspect=a,
-                    factCount=len(facts),
-                )
-                if len(_facts) == 0:
-                    break
+        for aspect, priorFact in aspectFacts.items():
+            _facts = [fact for fact in _facts if aspectMatches(xpCtx, priorFact, fact, aspect)]
+            a = str(aspect) if isinstance(aspect, QName) else Aspect.label[aspect]
+            xpCtx.modelXbrl.info(
+                "formula:trace",
+                _("Fact Variable %(variable)s implicit filter %(aspect)s passes %(factCount)s facts"),
+                modelObject=vb.var,
+                variable=vb.qname,
+                aspect=a,
+                factCount=len(_facts),
+            )
+            if len(_facts) == 0:
+                break
     else:
-        testableAspectFacts: defaultdict[ModelFact | None, set[AspectKey]] = defaultdict(set)
-        for aspect in aspects:
-            if uncoveredAspectFacts.get(aspect, "none") is not None:
-                testableAspectFacts[uncoveredAspectFacts.get(aspect)].add(aspect)
+        testableAspectFacts: defaultdict[ModelFact, set[AspectKey]] = defaultdict(set)
+        for aspect, priorFact in aspectFacts.items():
+            testableAspectFacts[priorFact].add(aspect)
 
         if testableAspectFacts:
             # not tracing, do bulk aspect filtering
