@@ -814,10 +814,9 @@ def copyNodes(parent: ModelObject, elts: Sequence[ModelObject] | ModelObject) ->
                 textContentSet = True
         if not textContentSet:
             text = origElt.text
-            if text is not None:
-                text = text.strip()  # don't copy whitespace text
-                if text:
-                    copyElt.text = text
+            # skip whitespace between child elements, but not in simple content, where it can be significant
+            if text and (text.strip() or not any(isinstance(c, ModelObjectBase) for c in origElt)):
+                copyElt.text = text
         for childNode in origElt:
             if isinstance(childNode,ModelObjectBase):
                 childNode = cast("ModelObject", childNode)

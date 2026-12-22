@@ -1,9 +1,11 @@
 import pytest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from arelle.Cntlr import Cntlr
 from arelle.ModelObject import ModelObject
 from arelle.ModelValue import qname
 from arelle.XmlUtil import (
+    copyNodes,
     escapedNode,
     escapedText,
     collapseWhitespace,
@@ -163,3 +165,33 @@ ESCAPED_TEXT_TESTS = [
 @pytest.mark.parametrize("value, expected", ESCAPED_TEXT_TESTS)
 def test_escapedText(value, expected):
     assert escapedText(value) == expected
+
+
+@pytest.fixture
+def cntlr():
+    cntlr = Cntlr(logFileName="logToBuffer", disable_persistent_config=True)
+    cntlr.webCache.workOffline = True
+    yield cntlr
+    with patch("arelle.ModelManager.gc"):
+        cntlr.modelManager.close()
+    cntlr.close()
+
+
+@pytest.mark.parametrize("row, expected", [
+    ("<eg:Row> Total</eg:Row>", " Total"),
+    ("<eg:Row>Total </eg:Row>", "Total "),
+    ("<eg:Row> </eg:Row>", " "),
+    ("<eg:Row>Total</eg:Row>", "Total"),
+    ("<eg:Row/>", None),
+    ("<eg:Row>\n  <eg:Cell>a</eg:Cell>\n</eg:Row>", None),
+])
+def test_copyNodes_text(cntlr, tmp_path, row, expected):
+    source = tmp_path / "instance.xml"
+    source.write_text(
+        '<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:eg="http://example.com/eg">'
+        f"{row}<eg:Target/></xbrli:xbrl>"
+    )
+    original, target = cntlr.modelManager.load(str(source)).modelDocument.xmlRootElement
+    copyNodes(target, original)
+    assert target[0].text == expected
+    assert [cell.text for cell in target[0]] == [cell.text for cell in original]
