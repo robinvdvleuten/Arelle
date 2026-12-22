@@ -10,6 +10,7 @@ from typing import Any, Sequence, TypeAlias
 from arelle import ModelValue
 from arelle.ModelObject import ModelAttribute, ModelObject
 from arelle.PythonUtil import pyTypeName
+from arelle.XmlValidateConst import VALID_NO_CONTENT
 from arelle.formula.XPathContext import ContextItem, FunctionArgType, XPathContext, XPathException, ResultStack
 from arelle.formula.XPathParser import FormulaToken
 from arelle.typing import TypeGetText
@@ -68,6 +69,12 @@ def stringArg(
     item = anytypeArg(xc, args, i, type, missingArgFallback)
     if item == ():
         return emptyFallback
+
+    if isinstance(item, ModelObject) and getattr(item, "xValid", 0) == VALID_NO_CONTENT:
+        if len(args) <= i:
+            return item.stringValue  # an omitted argument defaults to the string value of the context item
+        # element-only content has no typed value to atomize (XPath 2.0 §2.5.2), as in XPathContext.atomize
+        raise FunctionArgType(i, type, item.qname, errCode="err:FOTY0012")
 
     if isinstance(item, (ModelObject, ModelAttribute)):
         return item.text or emptyFallback
